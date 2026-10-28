@@ -1,0 +1,21 @@
+# Foundry generated output
+pours/
+
+# Kubeconfigs and local overrides
+kubeconfig*
+*.kubeconfig
+*.kube/
+casting.yaml.lock
+*-local.yaml
+values.local.yaml
+
+# Secrets
+*.age
+*.key
+.env
+.env.*
+
+# Nix
+result
+result-*
+.direnv/
