@@ -3,7 +3,7 @@
 ## Pis - `calisto`, `europa`, `ganymede` (identical)
 
 - Board: Raspberry Pi 5 8GB
-- Hats: Pimoroni NVMe Base Gen3 on the bottom. Waveshare PoE HAT on top.
+- Hats: Pimoroni NVMe Base Gen3 on the bottom. Waveshare PoE HAT (H) on top.
 - Power: PoE via RJ45 1Gbps port.
 - Storage: 4TB NVMe on NVMe HAT. No SD cards.
 - Cooling: active cooler.
