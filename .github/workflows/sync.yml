@@ -1,0 +1,86 @@
+# Sync dispatcher: manual workload propagation, dry-run by default.
+#
+# Thin caller of scripts/sync.sh (frozen interface from W2):
+#   ./scripts/sync.sh [--dry-run] [--no-dry-run|--apply]
+#                     [--only all|<svc>] [--remote <host>|--local] [--help]
+#   defaults: dry-run on, --only all, --local
+#
+# Mutation gate: --dry-run is ALWAYS passed unless dry_run=false is
+# explicitly dispatched. There is no push-triggered apply path.
+#
+# Secrets (names only; values live in GitHub Settings > Secrets and are
+# never logged):
+#   TAILSCALE_AUTHKEY  reusable auth key that joins the runner to the tailnet
+#   SSH_PRIVATE_KEY    private key for ssh worker@<target> (used --remote)
+# GitHub masks secret values in logs automatically. Additionally this
+# workflow NEVER enables `set -x` and never echoes secrets, host keys,
+# or cluster credential material -- secrets travel only via action inputs.
+#
+# All logic lives in the script; do not duplicate it here.
+
+name: sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: "Service to sync (directory under clusters/rpi5-k3s)"
+        required: false
+        default: "all"
+        type: string
+      target:
+        description: "Tailnet host to apply via (ssh worker@<host>)"
+        required: false
+        default: "calisto"
+        type: string
+      dry_run:
+        description: "Dry-run only (dispatch with false for a REAL apply)"
+        required: false
+        default: true
+        type: boolean
+
+# Minimal permissions: checkout only. No deploys via the GitHub API.
+permissions:
+  contents: read
+
+# Supersede stale dispatches on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        # Pinned by SHA (actions/checkout v7.0.1); re-pin on upgrade.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Join tailnet
+        # Pinned by SHA (tailscale/github-action v4.4.0); re-pin on upgrade.
+        # Joined for dry-runs too so the --remote path is identical;
+        # mutation is still gated by the --dry-run flag below.
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Load SSH key
+        # Pinned by SHA (webfactory/ssh-agent v0.10.0); re-pin on upgrade.
+        # Key stays in the agent; it is never written to logs.
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Dry-run sync (no mutation)
+        if: ${{ inputs.dry_run }}
+        # Default path: maps to --dry-run --only <service> --remote <host>.
+        run: >
+          ./scripts/sync.sh --dry-run
+          --only "${{ inputs.service }}" --remote "${{ inputs.target }}"
+
+      - name: Apply sync (REAL changes)
+        if: ${{ !inputs.dry_run }}
+        # Opt-in only: reachable solely via an explicit dry_run=false dispatch.
+        run: >
+          ./scripts/sync.sh --no-dry-run
+          --only "${{ inputs.service }}" --remote "${{ inputs.target }}"
