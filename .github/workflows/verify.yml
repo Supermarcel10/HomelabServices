@@ -1,0 +1,42 @@
+# Verify gate: PR-safe checks with no secrets and no cluster access.
+#
+# Thin caller of scripts/verify.sh (frozen interface from W1):
+#   ./scripts/verify.sh [--help]   # exit 0 on pass, non-zero with reason
+#
+# Runs automatically on every pull request and on pushes to main.
+# This workflow configures NO secrets, joins NO tailnet, and touches
+# NO cluster. All logic lives in the script; do not duplicate it here.
+
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Minimal permissions: checkout only.
+permissions:
+  contents: read
+
+# Supersede stale runs on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        # Pinned by SHA (actions/checkout v7.0.1); re-pin on upgrade.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        # Pinned by SHA (DeterminateSystems/nix-installer-action v23);
+        # re-pin on upgrade. Enables flakes for verify.sh stages.
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Run verification gate
+        # No secrets in scope here by design; verify.sh must stay green
+        # with an empty environment.
+        run: ./scripts/verify.sh
